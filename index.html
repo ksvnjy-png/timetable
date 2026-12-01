@@ -187,6 +187,7 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
       <h1><button type="button" class="ttbtn" id="ttBtn" aria-label="시간표 고르기"><span id="ttName">서희 시간표</span><small>▼</small></button></h1>
       <span class="status" id="status">불러오는 중…</span>
       <button class="modebtn ghost" id="sizeBtn" type="button">크기</button>
+      <button class="modebtn ghost" id="cancelEditBtn" type="button" hidden>취소</button>
       <button class="modebtn" id="modeBtn" type="button">편집</button>
     </div>
     <div class="tabs" role="tablist" id="tabs">
@@ -514,24 +515,52 @@ function render(){
   }
   // 칸이 작아 글자가 넘치면 작은 글씨로 한 줄에 이어 쓰기
   layer.querySelectorAll('.ev').forEach(el => { if(el.scrollHeight > el.clientHeight + 1) el.classList.add('tight'); });
-  // 완료 화면에서는 '편집' 버튼도 숨김(캡처용). 편집은 제목 ▼ 창의 '시간표 편집하기'
-  $('modeBtn').hidden = !canWrite || !loaded || mode!=='edit';
+  // 완료 화면에서는 '편집'·'취소' 버튼 숨김(캡처용). 편집은 제목 ▼ 창의 '시간표 편집하기'
+  const showEditBtns = canWrite && loaded && mode==='edit';
+  $('modeBtn').hidden = !showEditBtns;
+  $('cancelEditBtn').hidden = !showEditBtns;
+  $('status').hidden = showEditBtns;
 }
 
+let editSnap = null;
+function takeEditSnap(){
+  editSnap = {
+    events: [...events.values()].map(e => ({...e})),
+    tables: tables.map(t => ({...t})),
+    outBy: JSON.parse(JSON.stringify(outBy)),
+    cur
+  };
+}
 function applyMode(){
   const app = $('app');
   app.classList.toggle('edit', mode==='edit'); app.classList.toggle('view', mode!=='edit');
   const b = $('modeBtn'); b.textContent = mode==='edit' ? '완료' : '편집'; b.classList.toggle('ghost', mode!=='edit');
   $('hint').hidden = mode!=='edit';
-  if(mode==='edit') $('zoomBox').hidden = true;
+  if(mode==='edit'){ $('zoomBox').hidden = true; if(!editSnap && loaded) takeEditSnap(); }
   $('sizeBtn').hidden = mode==='edit' || !$('zoomBox').hidden || lsGet('tt_sizeok')==='1';
 }
 function setMode(m){
+  if(m==='edit' && mode!=='edit') takeEditSnap();
+  if(m!=='edit') editSnap = null;
   mode = m; lsSet('tt_mode', m); applyMode(); render();
   $('scroller').scrollLeft = 0; if(m!=='edit') $('scroller').scrollTop = 0; syncHead();
   if(m==='edit'){ const first = filtered().reduce((a,e)=>Math.min(a,e.start), 8*60); $('scroller').scrollTop = Math.max(0,(first-MIN0)/SPAN*$('scroller').scrollHeight - 8); }
 }
 $('modeBtn').addEventListener('click', () => setMode(mode==='edit' ? 'view' : 'edit'));
+$('cancelEditBtn').addEventListener('click', () => {
+  if(editSnap){
+    events = new Map(editSnap.events.map(e => [e.id, {...e}]));
+    tables = editSnap.tables.map(t => ({...t}));
+    outBy = JSON.parse(JSON.stringify(editSnap.outBy));
+    cur = editSnap.cur;
+    saveLocal();
+    lsSet('tt_tables', JSON.stringify(tables));
+    lsSet('tt_outby', JSON.stringify(outBy));
+    lsSet('tt_cur', cur);
+    ensureCur();
+  }
+  setMode('view');
+});
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if(!b) return;
   tab = b.dataset.tab; lsSet('tt_tab', tab);

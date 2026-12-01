@@ -5,7 +5,7 @@
  *
  * 수정 뒤 다시 올릴 때 VERSION을 올리면 예전 저장본이 정리돼요.
  */
-const VERSION = '2026-12-01-3';
+const VERSION = '2026-12-01-4';
 const CACHE = 'seohee-tt-' + VERSION;
 const CORE = [
   './',
