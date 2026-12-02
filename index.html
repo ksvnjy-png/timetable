@@ -172,7 +172,7 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
 .captoast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.85);color:#fff;
   font-size:13px;font-weight:700;padding:9px 16px;border-radius:999px;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow)}
 .qrbox{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;background:var(--bg);border-radius:16px;border:1.5px solid var(--line-strong)}
-.qrbox canvas{width:min(200px,56vw,34dvh);height:min(200px,56vw,34dvh);background:#fff;padding:8px;border-radius:12px;border:2px solid #000;image-rendering:pixelated}
+.qrbox canvas{width:min(220px,60vw,34dvh);height:min(220px,60vw,34dvh);background:#fff;padding:6px;border-radius:12px;border:2px solid #000;image-rendering:pixelated}
 .qrbox .qrmeta{font-size:13px;font-weight:700;text-align:center}
 .qrvid{width:100%;max-height:220px;max-height:32dvh;border-radius:14px;background:#111;object-fit:cover;border:2px solid #000}
 
@@ -1167,8 +1167,8 @@ function makeQR(text){
 function drawQR(canvas, text){
   const g = makeQR(text);
   if(!g) return false;
-  const sz = g.length, pad = 2, n = sz + pad*2;
-  const scale = Math.max(2, Math.floor(240 / n));
+  const sz = g.length, pad = 4, n = sz + pad*2;
+  const scale = Math.max(4, Math.floor(400 / n));
   canvas.width = n * scale; canvas.height = n * scale;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -1193,9 +1193,11 @@ function fromB64Url(str){
 }
 async function encodeShare(tableId){
   const tbl = tables.find(t => t.id === tableId) || {name:'서희 시간표'};
-  const evs = [...events.values()].filter(e => e.tt === tableId)
-    .map(e => [e.title, e.kind==='academy'?1:0, e.day, e.start, e.end, e.color]);
-  const raw = new TextEncoder().encode(JSON.stringify([tbl.name, outBy[tableId] || null, evs]));
+  const evs = [...events.values()].filter(e => e.tt === tableId).map(e => {
+    const ci = COLORS.indexOf((e.color||'').toUpperCase());
+    return [e.title, e.kind==='academy'?1:0, e.day, Math.round(e.start/5), Math.round(e.end/5), ci>=0 ? ci : e.color];
+  });
+  const raw = new TextEncoder().encode(JSON.stringify([tbl.name, outBy[tableId] || null, evs, 2]));
   if(typeof CompressionStream === 'function'){
     const cs = new CompressionStream('deflate-raw');
     const w = cs.writable.getWriter(); w.write(raw); w.close();
@@ -1217,8 +1219,11 @@ async function decodeShare(token){
   if(!Array.isArray(arr) || !Array.isArray(arr[2])) throw new Error('invalid');
   const name = String(arr[0] || '공유 시간표').slice(0,40);
   const out = Array.isArray(arr[1]) ? cleanOut(arr[1]) : null;
+  const v2 = arr[3] === 2;
   const evs = arr[2].map(x => clean(newId(), {
-    title: x[0], kind: x[1]===1 ? 'academy' : 'school', day: x[2], start: x[3], end: x[4], color: x[5]
+    title: x[0], kind: x[1]===1 ? 'academy' : 'school', day: x[2],
+    start: v2 ? x[3]*5 : x[3], end: v2 ? x[4]*5 : x[4],
+    color: typeof x[5]==='number' ? (COLORS[x[5]] || KIND_COLOR.school) : x[5]
   })).filter(Boolean);
   return { name, out, evs };
 }
