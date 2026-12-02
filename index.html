@@ -153,6 +153,23 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
 .btn.primary{box-shadow:inset 0 0 0 2px #000;color:#000}
 .btn,.btn.danger{color:#000}
 
+/* 현재 일정 배너(시안 1) + 칸 강조 & 붉은 NOW 글자(시안 4+2) + 캡처 모드 */
+.nowbar{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:14px;background:#fff;
+  border:2px solid #000;box-shadow:0 2px 8px rgba(0,0,0,.07);font-size:13.5px;line-height:1.25}
+.nowdot{width:9px;height:9px;border-radius:50%;background:var(--danger);flex:none;box-shadow:0 0 0 3px rgba(201,42,42,.2)}
+.nowdot.idle{background:#adb5bd;box-shadow:none}
+.nowdt{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nowtxt{font-weight:900;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nowtxt mark{background:var(--accent);color:#000;padding:1px 6px;border-radius:6px;font-weight:900}
+.nowleft{font-size:12px;font-weight:700;background:var(--bg);padding:3px 8px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev .now-tag{font-size:10.5px;font-weight:900;color:var(--danger);line-height:1;letter-spacing:.03em}
+.ev.tight .now-tag{font-size:10px;align-self:center;margin-right:2px}
+.app:not(.edit):not(.capture) .ev.is-now{background:var(--c);background:color-mix(in srgb,var(--c) 72%,#fff);
+  border-left-width:5px;outline:2px solid #000;box-shadow:0 4px 12px rgba(0,0,0,.22);z-index:4}
+.app.capture .nowbar,.app.capture .now-tag,.app.capture #sizeBtn,.app.capture #status,.app.capture #modeBtn,.app.capture #cancelEditBtn{display:none!important}
+.captoast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.85);color:#fff;
+  font-size:13px;font-weight:700;padding:9px 16px;border-radius:999px;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow)}
+
 @media (min-width:700px){:root{--tw:48px;--hour:64px} h1{font-size:24px} .app{padding-block:16px;gap:12px}
   .dayhead div{padding:9px 0}}
 @media (prefers-reduced-motion:no-preference){.ev{transition:box-shadow .15s}.tabs button{transition:background .15s,color .15s}}
@@ -195,6 +212,7 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
       <button role="tab" data-tab="school" aria-selected="false">학교</button>
       <button role="tab" data-tab="academy" aria-selected="false">학원</button>
     </div>
+    <div class="nowbar" id="nowbar" hidden></div>
     <p class="hint" id="hint" hidden>빈 칸을 누르면 추가 · 일정을 끌면 옮기기 · 위아래 끝을 끌면 시간 조절 · 누르면 고치기</p>
   </header>
   <section class="board">
@@ -242,6 +260,7 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
   <div class="actions"><span class="sp"></span><button type="button" class="btn" id="outCancel">취소</button><button type="submit" class="btn primary">저장</button></div>
 </form>
 <div class="pop" id="pop" hidden></div>
+<div class="captoast" id="capToast" hidden>깨끗한 화면이에요 · 화면을 누르면 돌아와요</div>
 
 <div class="scrim" id="ttScrim" hidden></div>
 <form class="sheet" id="ttSheet" hidden novalidate>
@@ -257,6 +276,7 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
       <button type="button" class="btn danger" id="ttDel">이 시간표 삭제</button>
     </div>
   </div>
+  <button type="button" class="btn" id="ttCapture">📷 캡처용 깨끗한 화면</button>
   <button type="button" class="btn" id="ttSize">시간표 크기 조절 (가로·세로)</button>
   <div class="ttacts">
     <button type="button" class="btn" id="ttExport">시간표 백업 저장</button>
@@ -453,9 +473,64 @@ function evStyle(e, hours, lane){
   const l = lane || {lane:0, n:1};
   return `top:calc(${top}% + 1px);height:calc(${bot-top}% - 2px);left:calc(${pos*w + l.lane*w/l.n}% + 2px);width:calc(${w/l.n}% - 4px);--c:${e.color};--ink:${ink(e.color)}`;
 }
-function evHTML(e, hours, lane){
-  return `<div class="ev" data-id="${esc(e.id)}" style="${evStyle(e,hours,lane)}" tabindex="${mode==='edit'?0:-1}">`+
-    `<div class="h tp"></div><div class="t">${esc(e.title)}</div><div class="tm">${hm(e.start)}–${hm(e.end)}</div><div class="h bt"></div></div>`;
+function evHTML(e, hours, lane, nowIds){
+  const isNow = mode!=='edit' && !captureMode && nowIds && nowIds.has(e.id);
+  return `<div class="ev${isNow?' is-now':''}" data-id="${esc(e.id)}" style="${evStyle(e,hours,lane)}" tabindex="${mode==='edit'?0:-1}">`+
+    `<div class="h tp"></div>${isNow?'<div class="now-tag">NOW</div>':''}<div class="t">${esc(e.title)}</div><div class="tm">${hm(e.start)}–${hm(e.end)}</div><div class="h bt"></div></div>`;
+}
+
+let captureMode = false, capToastT = 0, lastNowKey = '';
+function nowState(){
+  const d = new Date(), tIdx = (d.getDay() + 6) % 7, m = d.getHours() * 60 + d.getMinutes();
+  const all = [...events.values()].filter(e => e.tt === cur);
+  const todayList = all.filter(e => e.day === tIdx).sort((a,b) => a.start - b.start || a.end - b.end);
+  const active = todayList.filter(e => m >= e.start && m < e.end);
+  const next = todayList.find(e => e.start > m) || null;
+  return { d, tIdx, m, all, active, next };
+}
+function fmtRemain(mins){
+  if(mins < 60) return `${mins}분 남음`;
+  const h = Math.floor(mins/60), r = mins % 60;
+  return r ? `${h}시간 ${r}분 남음` : `${h}시간 남음`;
+}
+function updateNowBar(){
+  const bar = $('nowbar');
+  const st = nowState();
+  const show = mode !== 'edit' && !captureMode && st.all.length > 0;
+  bar.hidden = !show;
+  if(!show){ lastNowKey = ''; return; }
+  const dtStr = `${st.d.getMonth()+1}/${st.d.getDate()}(${DAYS[st.tIdx]}) ${label(st.m)}`;
+  let dotCls = 'nowdot', txt = '', right = '';
+  if(st.active.length){
+    const first = st.active[0];
+    const extra = st.active.length > 1 ? ` 외 ${st.active.length - 1}` : '';
+    txt = `지금 <mark>${esc(first.title)}</mark>${extra}`;
+    right = fmtRemain(first.end - st.m);
+  } else if(st.next){
+    dotCls = 'nowdot idle';
+    txt = '지금 빈 시간';
+    right = `다음 ${hm(st.next.start)} ${esc(st.next.title)}`;
+  } else {
+    dotCls = 'nowdot idle';
+    txt = '오늘 일정 끝!';
+    right = '';
+  }
+  bar.innerHTML = `<span class="${dotCls}"></span><span class="nowdt">${dtStr}</span><span class="nowtxt">${txt}</span>` +
+    (right ? `<span class="nowleft">${right}</span>` : '');
+  lastNowKey = st.active.map(e => e.id).join(',');
+}
+function setCapture(on){
+  captureMode = !!on;
+  $('app').classList.toggle('capture', captureMode);
+  clearTimeout(capToastT);
+  const toast = $('capToast');
+  if(captureMode){
+    toast.hidden = false;
+    capToastT = setTimeout(() => { toast.hidden = true; }, 1600);
+  } else {
+    toast.hidden = true;
+  }
+  render();
 }
 
 let curHours = [];
@@ -491,7 +566,8 @@ function render(){
   let cols = '';
   curDays.forEach((d,k) => { cols += `<div class="col" style="left:${k*100/nd}%;width:${100/nd}%;--d:${DCOL[d]}"></div>`; });
   const ln = lanes(list);
-  let body = cols + lines + list.map(e => evHTML(e, hours, ln.get(e.id))).join('');
+  const nowIds = new Set(nowState().active.map(e => e.id));
+  let body = cols + lines + list.map(e => evHTML(e, hours, ln.get(e.id), nowIds)).join('');
   if(mode==='view' && !n){
     const name = tab==='school' ? '학교 ' : tab==='academy' ? '학원 ' : '';
     body += `<div class="empty"><p><strong>아직 ${name}일정이 없어요</strong><br>${loaded ? (canWrite ? '편집을 눌러 시간표를 적어 주세요.' : '시간표가 채워지면 여기에 보여요.') : '시간표를 불러오는 중이에요.'}</p>`+
@@ -520,6 +596,7 @@ function render(){
   $('modeBtn').hidden = !showEditBtns;
   $('cancelEditBtn').hidden = !showEditBtns;
   $('status').hidden = showEditBtns;
+  updateNowBar();
 }
 
 let editSnap = null;
@@ -807,6 +884,21 @@ async function saveTables(list){
 }
 function uniqueName(base){ let n = base, k = 2; while(tables.some(t => t.name===n)) n = `${base} ${k++}`; return n.slice(0,40); }
 $('ttBtn').addEventListener('click', openTT);
+$('ttCapture').addEventListener('click', () => { closeTT(); if(mode==='edit') setMode('view'); setCapture(true); });
+$('app').addEventListener('click', e => {
+  if(!captureMode) return;
+  e.stopPropagation(); e.preventDefault();
+  setCapture(false);
+}, true);
+window.addEventListener('keydown', e => { if(captureMode && e.key==='Escape') setCapture(false); });
+function refreshNowTick(){
+  if(mode==='edit' || drag || captureMode) return;
+  const key = nowState().active.map(e => e.id).join(',');
+  if(key !== lastNowKey) render();
+  else updateNowBar();
+}
+setInterval(refreshNowTick, 30000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshNowTick(); });
 $('ttScrim').addEventListener('click', closeTT);
 $('ttClose').addEventListener('click', closeTT);
 $('ttList').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if(!b) return; closeTT(); switchTT(b.dataset.id); });
