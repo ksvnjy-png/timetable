@@ -169,6 +169,10 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
 .app.capture .nowbar,.app.capture .now-tag,.app.capture #sizeBtn,.app.capture #status,.app.capture #modeBtn,.app.capture #cancelEditBtn{display:none!important}
 .captoast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.85);color:#fff;
   font-size:13px;font-weight:700;padding:9px 16px;border-radius:999px;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow)}
+.qrbox{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;background:var(--bg);border-radius:16px;border:1.5px solid var(--line-strong)}
+.qrbox canvas{width:min(240px,68vw);height:min(240px,68vw);background:#fff;padding:10px;border-radius:12px;border:2px solid #000;image-rendering:pixelated}
+.qrbox .qrmeta{font-size:13px;font-weight:700;text-align:center}
+.qrvid{width:100%;max-height:260px;border-radius:14px;background:#111;object-fit:cover;border:2px solid #000}
 
 @media (min-width:700px){:root{--tw:48px;--hour:64px} h1{font-size:24px} .app{padding-block:16px;gap:12px}
   .dayhead div{padding:9px 0}}
@@ -279,13 +283,56 @@ h1{margin:0;font-size:20px;font-weight:900;letter-spacing:-.02em;flex:1;min-widt
   <button type="button" class="btn" id="ttCapture">📷 캡처용 깨끗한 화면</button>
   <button type="button" class="btn" id="ttSize">시간표 크기 조절 (가로·세로)</button>
   <div class="ttacts">
-    <button type="button" class="btn" id="ttExport">시간표 백업 저장</button>
-    <button type="button" class="btn" id="ttImport">백업 불러오기</button>
-    <input type="file" id="ttFile" accept="application/json,.json" hidden>
+    <button type="button" class="btn primary" id="ttQrSend">📤 QR로 보내기</button>
+    <button type="button" class="btn" id="ttQrRecv">📷 QR로 받기</button>
   </div>
   <p class="err" id="ttErr"></p>
   <div class="actions"><span class="sp"></span><button type="button" class="btn" id="ttClose">닫기</button></div>
 </form>
+
+<div class="scrim" id="qrSendScrim" hidden></div>
+<div class="sheet" id="qrSendSheet" hidden>
+  <h2>QR코드로 시간표 보내기</h2>
+  <p class="hint" style="text-align:left;margin:0">가족 폰 카메라로 아래 QR코드를 찍으면 지금 보고 있는 시간표가 그대로 전달돼요.</p>
+  <div class="qrbox">
+    <canvas id="qrCanvas" width="240" height="240"></canvas>
+    <div class="qrmeta" id="qrSendMeta"></div>
+  </div>
+  <p class="err" id="qrSendErr"></p>
+  <div class="actions">
+    <button type="button" class="btn" id="qrCopyLink">공유 링크 복사</button>
+    <span class="sp"></span>
+    <button type="button" class="btn primary" id="qrSendClose">닫기</button>
+  </div>
+</div>
+
+<div class="scrim" id="qrRecvScrim" hidden></div>
+<form class="sheet" id="qrRecvSheet" hidden novalidate>
+  <h2>QR코드로 시간표 받기</h2>
+  <video class="qrvid" id="qrVideo" playsinline muted hidden></video>
+  <p class="hint" id="qrRecvHint" style="text-align:left;margin:0"></p>
+  <div class="field">
+    <label for="qrPasteIn">또는 공유 링크 붙여넣기</label>
+    <input type="text" id="qrPasteIn" placeholder="https://.../#share=..." autocomplete="off">
+  </div>
+  <p class="err" id="qrRecvErr"></p>
+  <div class="actions">
+    <span class="sp"></span>
+    <button type="button" class="btn" id="qrRecvClose">닫기</button>
+    <button type="submit" class="btn primary">불러오기</button>
+  </div>
+</form>
+
+<div class="scrim" id="shareScrim" hidden></div>
+<div class="sheet" id="shareSheet" hidden>
+  <h2>시간표를 받았어요!</h2>
+  <p class="hint" id="shareInfo" style="text-align:left;margin:0;font-size:14px;font-weight:700"></p>
+  <div class="field" style="gap:8px">
+    <button type="button" class="btn primary" id="shareAdd">새 시간표로 추가하기 (추천)</button>
+    <button type="button" class="btn" id="shareReplace">지금 보고 있는 시간표에 덮어쓰기</button>
+  </div>
+  <div class="actions"><span class="sp"></span><button type="button" class="btn" id="shareCancel">취소</button></div>
+</div>
 
 <script>
 (() => {
@@ -940,60 +987,383 @@ if(document.fonts){
 let reT = 0;
 window.addEventListener('resize', () => { clearTimeout(reT); reT = setTimeout(() => { if(!drag) render(); }, 150); });
 
-/* ---------- 백업 저장 / 불러오기 ---------- */
-$('ttExport').addEventListener('click', () => {
-  const data = {
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    tables,
-    outBy,
-    events: [...events.values()]
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  const d = new Date();
-  const ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  a.href = URL.createObjectURL(blob);
-  a.download = `서희시간표_백업_${ymd}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-$('ttImport').addEventListener('click', () => { $('ttFile').value = ''; $('ttFile').click(); });
-$('ttFile').addEventListener('change', async e => {
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    if (!data || !Array.isArray(data.events)) throw new Error('invalid');
-    const nextEvents = new Map();
-    data.events.forEach(d => { const c = clean(d.id || newId(), d); if (c) nextEvents.set(c.id, c); });
-    const nextTables = cleanTables(data.tables);
-    const nextOut = {};
-    if (data.outBy && typeof data.outBy === 'object') {
-      Object.keys(data.outBy).forEach(k => { if (ID_RE.test(k)) nextOut[k] = cleanOut(data.outBy[k]); });
+/* ---------- QR코드 보내기 / 받기 ---------- */
+// QR 생성기 (ISO/IEC 18004, Byte 모드, ECC L, 버전 1~25, 오프라인 내장)
+const QR_SPEC = [
+  null,
+  [26,7,1,19,0,0],[44,10,1,34,0,0],[70,15,1,55,0,0],[100,20,1,80,0,0],[134,26,1,108,0,0],
+  [172,18,2,68,0,0],[196,20,2,78,0,0],[242,24,2,97,0,0],[292,30,2,116,0,0],[346,18,2,68,2,69],
+  [404,20,4,81,0,0],[466,24,2,92,2,93],[532,26,4,107,0,0],[581,30,3,115,1,116],[655,22,5,87,1,88],
+  [733,24,5,98,1,99],[815,28,1,107,5,108],[901,30,5,120,1,121],[991,28,3,113,4,114],[1085,28,3,107,5,108],
+  [1156,28,4,116,4,117],[1258,28,2,111,7,112],[1364,30,4,121,5,122],[1474,30,6,117,4,118],[1588,26,8,106,4,107]
+];
+const QR_ALIGN = [
+  [],[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],
+  [6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],
+  [6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110]
+];
+const QR_FMT = [0x77c4,0x72f3,0x7daa,0x789d,0x662f,0x6318,0x6c41,0x6976];
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for(let i=0;i<255;i++){ GF_EXP[i]=x; GF_LOG[x]=i; x<<=1; if(x&0x100) x^=0x11d; }
+  for(let i=255;i<512;i++) GF_EXP[i]=GF_EXP[i-255];
+})();
+function gfMul(a,b){ return (a&&b) ? GF_EXP[GF_LOG[a]+GF_LOG[b]] : 0; }
+function rsGen(deg){
+  let p = [1];
+  for(let i=0;i<deg;i++){
+    const next = new Array(p.length+1).fill(0), r = GF_EXP[i];
+    for(let j=0;j<p.length;j++){ next[j] ^= p[j]; next[j+1] ^= gfMul(p[j], r); }
+    p = next;
+  }
+  return p;
+}
+function rsEcc(data, deg){
+  const gen = rsGen(deg), res = new Uint8Array(data.length + deg);
+  res.set(data);
+  for(let i=0;i<data.length;i++){
+    const f = res[i];
+    if(f) for(let j=0;j<gen.length;j++) res[i+j] ^= gfMul(gen[j], f);
+  }
+  return res.slice(data.length);
+}
+function qrBch18(v){
+  let d = v << 12;
+  for(let i=17;i>=12;i--) if((d>>i)&1) d ^= 0x1f25 << (i-12);
+  return (v << 12) | d;
+}
+function makeQR(text){
+  const bytes = new TextEncoder().encode(text);
+  let ver = 0;
+  for(let v=1;v<QR_SPEC.length;v++){
+    const s = QR_SPEC[v], cap = s[2]*s[3] + s[4]*s[5];
+    const head = v < 10 ? 2 : 3;
+    if(bytes.length + head <= cap){ ver = v; break; }
+  }
+  if(!ver) return null;
+  const [tot, eccLen, b1, k1, b2, k2] = QR_SPEC[ver];
+  const dataCap = b1*k1 + b2*k2;
+  const bits = [];
+  const push = (val, len) => { for(let i=len-1;i>=0;i--) bits.push((val>>i)&1); };
+  push(4, 4); // Byte mode
+  push(bytes.length, ver < 10 ? 8 : 16);
+  for(const b of bytes) push(b, 8);
+  for(let i=0;i<4 && bits.length < dataCap*8;i++) bits.push(0);
+  while(bits.length % 8) bits.push(0);
+  const data = new Uint8Array(dataCap);
+  for(let i=0;i<bits.length;i+=8){
+    let v=0; for(let j=0;j<8;j++) v=(v<<1)|bits[i+j];
+    data[i>>3] = v;
+  }
+  for(let i=bits.length>>3, p=0; i<dataCap; i++, p^=1) data[i] = p ? 0x11 : 0xec;
+
+  const blocks = [], eccs = [];
+  let off = 0;
+  for(let b=0;b<b1+b2;b++){
+    const len = b < b1 ? k1 : k2;
+    const sl = data.slice(off, off+len); off += len;
+    blocks.push(sl); eccs.push(rsEcc(sl, eccLen));
+  }
+  const stream = new Uint8Array(tot);
+  let idx = 0, maxK = Math.max(k1, k2);
+  for(let i=0;i<maxK;i++) for(const bl of blocks) if(i < bl.length) stream[idx++] = bl[i];
+  for(let i=0;i<eccLen;i++) for(const ec of eccs) stream[idx++] = ec[i];
+
+  const sz = 17 + ver*4;
+  const mod = Array.from({length:sz}, () => new Int8Array(sz)); // 0:빈칸, 1:백, 2:흑
+  const fix = Array.from({length:sz}, () => new Uint8Array(sz));
+  const setFix = (r,c,dark) => { mod[r][c] = dark ? 2 : 1; fix[r][c] = 1; };
+  const finder = (r0,c0) => {
+    for(let dr=-1;dr<=7;dr++) for(let dc=-1;dc<=7;dc++){
+      const r=r0+dr, c=c0+dc;
+      if(r<0||r>=sz||c<0||c>=sz) continue;
+      const inB = dr>=0&&dr<=6&&dc>=0&&dc<=6;
+      const dark = inB && (dr===0||dr===6||dc===0||dc===6||(dr>=2&&dr<=4&&dc>=2&&dc<=4));
+      setFix(r,c,dark);
     }
-    events = nextEvents;
-    tables = nextTables;
-    outBy = nextOut;
-    saveLocal();
-    lsSet('tt_tables', JSON.stringify(tables));
-    lsSet('tt_outby', JSON.stringify(outBy));
-    cur = tables[0].id;
-    lsSet('tt_cur', cur);
-    ensureCur();
-    closeTT();
-    render();
-    setStatus('백업을 불러왔어요');
+  };
+  finder(0,0); finder(0,sz-7); finder(sz-7,0);
+  for(let i=8;i<sz-8;i++){ setFix(6,i,i%2===0); setFix(i,6,i%2===0); }
+  setFix(sz-8, 8, true);
+  const ap = QR_ALIGN[ver];
+  for(const r of ap) for(const c of ap){
+    if(fix[r][c]) continue;
+    for(let dr=-2;dr<=2;dr++) for(let dc=-2;dc<=2;dc++){
+      setFix(r+dr, c+dc, Math.max(Math.abs(dr),Math.abs(dc))!==1);
+    }
+  }
+  // 포맷/버전 자리 예약
+  for(let i=0;i<9;i++){
+    if(!fix[8][i]) setFix(8,i,false);
+    if(!fix[i][8]) setFix(i,8,false);
+  }
+  for(let i=0;i<8;i++){
+    if(!fix[8][sz-1-i]) setFix(8,sz-1-i,false);
+    if(i<7 && !fix[sz-1-i][8]) setFix(sz-1-i,8,false);
+  }
+  if(ver >= 7){
+    const vi = qrBch18(ver);
+    for(let i=0;i<18;i++){
+      const bit = !!((vi>>i)&1), a=Math.floor(i/3), b=i%3;
+      setFix(a, sz-11+b, bit); setFix(sz-11+b, a, bit);
+    }
+  }
+  // 데이터 배치
+  let bi = 0, dir = -1;
+  for(let col=sz-1; col>0; col-=2){
+    if(col===6) col--;
+    for(let i=0;i<sz;i++){
+      const r = dir<0 ? sz-1-i : i;
+      for(let dc=0;dc<2;dc++){
+        const c = col-dc;
+        if(fix[r][c]) continue;
+        const bit = bi < stream.length*8 ? ((stream[bi>>3] >> (7-(bi&7))) & 1) : 0;
+        bi++;
+        mod[r][c] = bit ? 2 : 1;
+      }
+    }
+    dir = -dir;
+  }
+  // 최적 마스크 선택
+  const maskFn = [
+    (r,c)=>(r+c)%2===0, (r,c)=>r%2===0, (r,c)=>c%3===0, (r,c)=>(r+c)%3===0,
+    (r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2===0, (r,c)=>(r*c)%2+(r*c)%3===0,
+    (r,c)=>((r*c)%2+(r*c)%3)%2===0, (r,c)=>((r+c)%2+(r*c)%3)%2===0
+  ];
+  let bestM = 0, bestPen = 1e9, bestGrid = null;
+  for(let m=0;m<8;m++){
+    const g = mod.map((row,r) => row.map((v,c) => (!fix[r][c] && maskFn[m](r,c)) ? (v===2?1:2) : v));
+    const fi = QR_FMT[m];
+    for(let i=0;i<6;i++){ g[8][i]=((fi>>(14-i))&1)?2:1; g[sz-1-i][8]=((fi>>i)&1)?2:1; }
+    g[8][7]=((fi>>8)&1)?2:1; g[8][8]=((fi>>7)&1)?2:1; g[7][8]=((fi>>6)&1)?2:1;
+    for(let i=0;i<6;i++) g[5-i][8]=((fi>>(5-i))&1)?2:1;
+    g[sz-7][8]=((fi>>6)&1)?2:1;
+    for(let i=0;i<8;i++) g[8][sz-8+i]=((fi>>(7-i))&1)?2:1;
+    let pen = 0;
+    for(let r=0;r<sz;r++){
+      let run=1;
+      for(let c=1;c<sz;c++){
+        if(g[r][c]===g[r][c-1]) run++; else { if(run>=5) pen+=run-2; run=1; }
+      }
+      if(run>=5) pen+=run-2;
+    }
+    for(let c=0;c<sz;c++){
+      let run=1;
+      for(let r=1;r<sz;r++){
+        if(g[r][c]===g[r-1][c]) run++; else { if(run>=5) pen+=run-2; run=1; }
+      }
+      if(run>=5) pen+=run-2;
+    }
+    for(let r=0;r<sz-1;r++) for(let c=0;c<sz-1;c++){
+      const v=g[r][c]; if(v===g[r][c+1]&&v===g[r+1][c]&&v===g[r+1][c+1]) pen+=3;
+    }
+    if(pen < bestPen){ bestPen = pen; bestM = m; bestGrid = g; }
+  }
+  return bestGrid;
+}
+function drawQR(canvas, text){
+  const g = makeQR(text);
+  if(!g) return false;
+  const sz = g.length, pad = 2, n = sz + pad*2;
+  const scale = Math.max(2, Math.floor(240 / n));
+  canvas.width = n * scale; canvas.height = n * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#000000';
+  for(let r=0;r<sz;r++) for(let c=0;c<sz;c++){
+    if(g[r][c]===2) ctx.fillRect((c+pad)*scale, (r+pad)*scale, scale, scale);
+  }
+  return true;
+}
+
+// 시간표 1개 압축 인코딩 / 디코딩
+function toB64Url(u8){
+  let bin = '';
+  for(let i=0;i<u8.length;i++) bin += String.fromCharCode(u8[i]);
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function fromB64Url(str){
+  const b64 = str.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((str.length+3)%4);
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+async function encodeShare(tableId){
+  const tbl = tables.find(t => t.id === tableId) || {name:'서희 시간표'};
+  const evs = [...events.values()].filter(e => e.tt === tableId)
+    .map(e => [e.title, e.kind==='academy'?1:0, e.day, e.start, e.end, e.color]);
+  const raw = new TextEncoder().encode(JSON.stringify([tbl.name, outBy[tableId] || null, evs]));
+  if(typeof CompressionStream === 'function'){
+    const cs = new CompressionStream('deflate-raw');
+    const w = cs.writable.getWriter(); w.write(raw); w.close();
+    const buf = await new Response(cs.readable).arrayBuffer();
+    return 'z' + toB64Url(new Uint8Array(buf));
+  }
+  return 'j' + toB64Url(raw);
+}
+async function decodeShare(token){
+  const kind = token[0], body = token.slice(1);
+  let bytes = fromB64Url(body);
+  if(kind === 'z'){
+    if(typeof DecompressionStream !== 'function') throw new Error('unsupported');
+    const ds = new DecompressionStream('deflate-raw');
+    const w = ds.writable.getWriter(); w.write(bytes); w.close();
+    bytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  } else if(kind !== 'j') throw new Error('invalid');
+  const arr = JSON.parse(new TextDecoder().decode(bytes));
+  if(!Array.isArray(arr) || !Array.isArray(arr[2])) throw new Error('invalid');
+  const name = String(arr[0] || '공유 시간표').slice(0,40);
+  const out = Array.isArray(arr[1]) ? cleanOut(arr[1]) : null;
+  const evs = arr[2].map(x => clean(newId(), {
+    title: x[0], kind: x[1]===1 ? 'academy' : 'school', day: x[2], start: x[3], end: x[4], color: x[5]
+  })).filter(Boolean);
+  return { name, out, evs };
+}
+
+let shareUrlNow = '', pendingShare = null, qrStream = null, qrRaf = 0;
+function closeQrSend(){ $('qrSendScrim').hidden = true; $('qrSendSheet').hidden = true; }
+$('ttQrSend').addEventListener('click', async () => {
+  closeTT();
+  $('qrSendErr').textContent = '';
+  try{
+    const tok = await encodeShare(cur);
+    const base = location.href.split('#')[0];
+    shareUrlNow = `${base}#share=${tok}`;
+    const tbl = tables.find(t => t.id === cur);
+    const cnt = [...events.values()].filter(e => e.tt === cur).length;
+    $('qrSendMeta').textContent = `${tbl ? tbl.name : '서희 시간표'} · 일정 ${cnt}개`;
+    if(!drawQR($('qrCanvas'), shareUrlNow)){
+      $('qrSendErr').textContent = '일정이 너무 많아 QR코드에 담을 수 없어요. 아래 링크 복사를 이용해 주세요.';
+    }
+    $('qrSendScrim').hidden = false; $('qrSendSheet').hidden = false;
   } catch {
-    $('ttErr').textContent = '올바른 시간표 백업 파일이 아니에요.';
+    setStatus('QR코드를 만들지 못했어요', true);
   }
 });
+$('qrSendClose').addEventListener('click', closeQrSend);
+$('qrSendScrim').addEventListener('click', closeQrSend);
+$('qrCopyLink').addEventListener('click', async () => {
+  if(!shareUrlNow) return;
+  try{
+    await navigator.clipboard.writeText(shareUrlNow);
+    $('qrSendMeta').textContent = '공유 링크를 복사했어요!';
+  } catch {
+    $('qrSendErr').textContent = '복사가 안 되면 주소창 대신 링크를 직접 선택해 주세요.';
+  }
+});
+
+function stopQrCam(){
+  cancelAnimationFrame(qrRaf); qrRaf = 0;
+  if(qrStream){ qrStream.getTracks().forEach(t => t.stop()); qrStream = null; }
+  $('qrVideo').srcObject = null; $('qrVideo').hidden = true;
+}
+function closeQrRecv(){ stopQrCam(); $('qrRecvScrim').hidden = true; $('qrRecvSheet').hidden = true; }
+function extractShareToken(raw){
+  const s = String(raw || '').trim();
+  const m = s.match(/#share=([A-Za-z0-9_-]+)/);
+  if(m) return m[1];
+  if(/^[zj][A-Za-z0-9_-]{8,}$/.test(s)) return s;
+  return null;
+}
+async function handleShareToken(tok){
+  try{
+    pendingShare = await decodeShare(tok);
+    $('shareInfo').textContent = `"${pendingShare.name}" (일정 ${pendingShare.evs.length}개)을 어떻게 가져올까요?`;
+    $('shareScrim').hidden = false; $('shareSheet').hidden = false;
+  } catch {
+    setStatus('공유된 시간표를 읽지 못했어요', true);
+  }
+}
+$('ttQrRecv').addEventListener('click', async () => {
+  closeTT();
+  $('qrRecvErr').textContent = ''; $('qrPasteIn').value = '';
+  $('qrRecvScrim').hidden = false; $('qrRecvSheet').hidden = false;
+  const hasDet = typeof BarcodeDetector === 'function';
+  if(hasDet && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+    $('qrRecvHint').textContent = '카메라에 상대방의 QR코드를 비추면 자동으로 읽혀요.';
+    try{
+      qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const v = $('qrVideo'); v.srcObject = qrStream; v.hidden = false; await v.play();
+      const det = new BarcodeDetector({ formats: ['qr_code'] });
+      const scan = async () => {
+        if(!qrStream) return;
+        try{
+          const codes = await det.detect(v);
+          for(const c of codes){
+            const tok = extractShareToken(c.rawValue);
+            if(tok){ closeQrRecv(); await handleShareToken(tok); return; }
+          }
+        } catch {}
+        qrRaf = requestAnimationFrame(scan);
+      };
+      qrRaf = requestAnimationFrame(scan);
+      return;
+    } catch {
+      stopQrCam();
+    }
+  }
+  $('qrRecvHint').textContent = '아이폰·사파리에서는 기본 카메라 앱으로 QR코드를 찍으면 바로 열려요. 링크를 받으셨다면 아래에 붙여넣어 주세요.';
+});
+$('qrRecvClose').addEventListener('click', closeQrRecv);
+$('qrRecvScrim').addEventListener('click', closeQrRecv);
+$('qrRecvSheet').addEventListener('submit', async e => {
+  e.preventDefault();
+  const tok = extractShareToken($('qrPasteIn').value);
+  if(!tok){ $('qrRecvErr').textContent = '올바른 공유 링크나 코드가 아니에요.'; return; }
+  closeQrRecv(); await handleShareToken(tok);
+});
+
+function closeShareConfirm(){ pendingShare = null; $('shareScrim').hidden = true; $('shareSheet').hidden = true; }
+async function applyShared(replace){
+  if(!pendingShare) return;
+  const data = pendingShare; closeShareConfirm();
+  if(replace){
+    const targetId = cur;
+    const oldIds = [...events.values()].filter(e => e.tt === targetId).map(e => e.id);
+    oldIds.forEach(id => events.delete(id));
+    const added = data.evs.map(e => ({...e, id: newId(), tt: targetId}));
+    added.forEach(e => events.set(e.id, e));
+    if(data.out) outBy[targetId] = data.out; else delete outBy[targetId];
+    tables = tables.map(t => t.id === targetId ? {...t, name: data.name} : t);
+    await saveTables(tables);
+    for(const id of oldIds) await remove(id);
+    for(const e of added) await put(e);
+    if(db){ try{ await db.doc('settings/' + outDocId(targetId)).set({days: outBy[targetId] || DAYS.map(()=>null)}); }catch{} }
+    else lsSet('tt_outby', JSON.stringify(outBy));
+    render(); setStatus('시간표를 덮어썼어요');
+  } else {
+    const id = 't' + newId(), name = uniqueName(data.name);
+    const added = data.evs.map(e => ({...e, id: newId(), tt: id}));
+    added.forEach(e => events.set(e.id, e));
+    if(data.out) outBy[id] = data.out;
+    const list = [...tables, {id, name}];
+    tables = list; switchTT(id);
+    await saveTables(list);
+    for(const e of added) await put(e);
+    if(outBy[id]){ if(db){ try{ await db.doc('settings/' + outDocId(id)).set({days: outBy[id]}); }catch{} } else lsSet('tt_outby', JSON.stringify(outBy)); }
+    setStatus('새 시간표로 가져왔어요');
+  }
+}
+$('shareAdd').addEventListener('click', () => applyShared(false));
+$('shareReplace').addEventListener('click', () => applyShared(true));
+$('shareCancel').addEventListener('click', closeShareConfirm);
+$('shareScrim').addEventListener('click', closeShareConfirm);
+
+function checkUrlShare(){
+  const m = location.hash.match(/^#share=([A-Za-z0-9_-]+)/);
+  if(!m) return;
+  const tok = m[1];
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch{}
+  handleShareToken(tok);
+}
+window.addEventListener('hashchange', checkUrlShare);
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-boot();
+boot().then(checkUrlShare);
 })();
 </script>
 </body>
