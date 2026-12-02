@@ -1137,10 +1137,10 @@ function makeQR(text){
   for(let m=0;m<8;m++){
     const g = mod.map((row,r) => row.map((v,c) => (!fix[r][c] && maskFn[m](r,c)) ? (v===2?1:2) : v));
     const fi = QR_FMT[m];
-    for(let i=0;i<6;i++){ g[8][i]=((fi>>(14-i))&1)?2:1; g[sz-1-i][8]=((fi>>i)&1)?2:1; }
+    for(let i=0;i<6;i++) g[8][i]=((fi>>(14-i))&1)?2:1;
+    for(let i=0;i<7;i++) g[sz-1-i][8]=((fi>>(14-i))&1)?2:1;
     g[8][7]=((fi>>8)&1)?2:1; g[8][8]=((fi>>7)&1)?2:1; g[7][8]=((fi>>6)&1)?2:1;
     for(let i=0;i<6;i++) g[5-i][8]=((fi>>(5-i))&1)?2:1;
-    g[sz-7][8]=((fi>>6)&1)?2:1;
     for(let i=0;i<8;i++) g[8][sz-8+i]=((fi>>(7-i))&1)?2:1;
     let pen = 0;
     for(let r=0;r<sz;r++){
